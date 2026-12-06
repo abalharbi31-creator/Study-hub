@@ -47,7 +47,30 @@ function sourcesFor(ch,ids=[]){return (ch?.sources||[]).filter(s=>!ids.length||i
 function sourceLinks(ch,ids=[]){const list=sourcesFor(ch,ids);return list.length?`<div class="source-links">${list.map(s=>`<button class="source-link" data-action="source" data-chapter="${attr(ch.id)}" data-id="${attr(s.id)}">${esc(s.objective?'LO '+s.objective:s.printedPage?'ص '+s.printedPage:s.page?'PDF '+s.page:s.title||'المصدر')}</button>`).join('')}</div>`:'';}
 function pageHeader(title,description='',actions=''){return `<div class="page-header"><div><div class="eyebrow">YOUR STUDY SPACE</div><h1>${esc(title)}</h1>${description?`<p>${esc(description)}</p>`:''}</div>${actions||`<span class="date-chip">${longDate(today())}</span>`}</div>`;}
 function refreshNav(){const items=[['home','home','الرئيسية'],['courses','book','المواد الدراسية'],['calendar','calendar','جدول المذاكرة'],['quiz','quiz','الاختبارات'],['flashcards','cards','بطاقات المراجعة'],['mistakes','mistakes','دفتر الأخطاء'],['formulas','formula','القوانين والحاسبات'],['focus','timer','جلسة تركيز'],['stats','chart','تقدمي'],['manage','folder','إدارة المحتوى']];const count=Object.values(state.questionStats).filter(q=>q.needsReview).length;$('#nav').innerHTML=items.map(([id,ic,label])=>`<a href="#${id}" class="nav-link ${(route[0]===id||(id==='courses'&&['course','chapter'].includes(route[0])))?'active':''}" ${route[0]===id?'aria-current="page"':''}>${icon(ic)}<span>${label}</span>${id==='mistakes'&&count?`<b class="nav-pill">${fmt(count)}</b>`:''}</a>`).join('');const name=state.settings.name||'مساحتي';$('#profile').innerHTML=`<span class="avatar">${esc(name[0])}</span><div><b class="small">${esc(name)}</b><small>خطوة كل يوم</small></div>`;$('#avatar').textContent=name[0];$('#footer-version').textContent=packMeta.version?'المحتوى '+packMeta.version:'الإصدار ٢';document.documentElement.style.setProperty('--font-scale',String(Math.max(.85,Math.min(1.35,Number(state.settings.fontScale)||1))));}
-function go(target){if(location.hash==='#'+target)render();else location.hash=target;$('#sidebar').classList.remove('open');}
+// The mobile toggle sits behind the drawer once it has opened.
+const sidebar=$('#sidebar'),menuToggle=$('[data-action="toggle-menu"]');
+const mobileMenu=window.matchMedia('(max-width:760px)');
+const menuClose=document.createElement('button');
+menuClose.type='button';
+menuClose.className='icon-button menu-toggle';
+menuClose.dataset.action='close-menu';
+menuClose.setAttribute('aria-label','إغلاق قائمة التنقل');
+menuClose.textContent='×';
+menuClose.style.alignSelf='flex-end';
+sidebar.prepend(menuClose);
+menuToggle.setAttribute('aria-controls',sidebar.id);
+function setMenuOpen(open,restoreFocus=false){
+ const wasOpen=sidebar.classList.contains('open');
+ const expanded=mobileMenu.matches&&open;
+ sidebar.classList.toggle('open',expanded);
+ sidebar.inert=mobileMenu.matches&&!expanded;
+ menuToggle.setAttribute('aria-expanded',String(expanded));
+ if(expanded&&!wasOpen)menuClose.focus();
+ if(!expanded&&wasOpen&&restoreFocus&&mobileMenu.matches)menuToggle.focus();
+}
+setMenuOpen(false);
+mobileMenu.addEventListener('change',()=>setMenuOpen(false));
+function go(target){setMenuOpen(false,true);if(location.hash==='#'+target)render();else location.hash=target;}
 function availableCount(){return visibleCourses().reduce((sum,c)=>sum+visibleChapters(c).reduce((n,ch)=>n+ch.questions.length,0),0);}
 function chapterProgress(c){const chapters=visibleChapters(c);return {done:chapters.filter(ch=>state.completedChapters[ch.id]).length,total:chapters.length};}
 function taskRows(tasks,compact=false){return tasks.map(t=>{const done=!!state.taskDone[t.id],c=courseOf(t.courseId);return `<div class="task ${done?'done':''}"><input class="task-check" type="checkbox" data-task="${attr(t.id)}" ${done?'checked':''} aria-label="إنجاز ${attr(t.title)}"><div class="task-content"><div class="task-title">${esc(t.title)}</div><div class="task-meta"><span style="color:${accent(t.courseId)}">${esc(c?.code||t.courseLabel||'مراجعة')}</span><span>${mins(t.minutes||0)}</span>${t.kind==='exam'?badge('اختبار','amber'):''}</div>${!compact&&t.description?`<p class="task-desc">${esc(t.description)}</p>`:''}${!compact?`<div class="row wrap">${t.chapterId&&chapterOf(t.chapterId)?`<button class="text-button" data-action="go" data-route="chapter/${attr(t.chapterId)}/learn">افتح المحتوى ←</button>`:t.courseId==='soc200'?`<span class="small muted">ملفات جمع ٢٠٠ لم تُضف بعد</span>`:''}<button class="text-button" data-action="edit-task" data-id="${attr(t.id)}">تعديل</button></div>`:''}</div><span class="task-time">${shortTime(t.time||'16:00')}</span></div>`;}).join('');}
@@ -131,9 +154,15 @@ async function importFile(file){if(!file)return;if(file.size>60*1024*1024)throw 
 async function importPack(pack,initial=false){const errors=validatePack(pack);if(errors.length)throw new Error('تعذر اعتماد المحتوى: '+errors.slice(0,3).join(' '));courses=mergeCourses(courses,pack.courses);if(initial||!state.schedule.length){if(pack.schedule)state.schedule=clone(pack.schedule);if(pack.exams)state.exams=clone(pack.exams);if(pack.profile)state.settings={...state.settings,...pack.profile};}packMeta={version:pack.version||packMeta.version||'',loadedAt:new Date().toISOString(),coverage:pack.coverage||[],questionCount:allQuestions(courses).length};rebuild();await db.putMany([['courses',clone(courses)],['state',clone(state)],['packMeta',clone(packMeta)]]);}
 async function loadRemote(secret,force=false){const res=await fetch('./bundle-manifest.json',{cache:'no-store'});if(!res.ok)throw new Error('تعذر الوصول إلى ملف المحتوى. حاول عند عودة الاتصال.');const manifest=await res.json();if(!force&&manifest.version===packMeta.version&&courses.length)return false;const bundleResponse=await fetch('./'+manifest.file,{cache:'no-store'});if(!bundleResponse.ok)throw new Error('تعذر تنزيل المواد.');const payload=await bundleResponse.json();let pack;try{pack=await db.decryptBundle(payload,secret);}catch{throw new Error('تعذر فتح المحتوى بهذا الرابط. افتح رابط التسليم الكامل أو استورد النسخة الاحتياطية.');}await importPack(pack,!courses.length);await db.put('access',secret);return true;}
 
-document.addEventListener('click',async event=>{const target=event.target.closest('[data-action]');if(!target)return;event.preventDefault();const d=target.dataset;try{switch(d.action){
+document.addEventListener('click',async event=>{
+ if(sidebar.classList.contains('open')){
+  if(!sidebar.contains(event.target)){event.preventDefault();setMenuOpen(false,true);return;}
+  if(event.target.closest('a[href^="#"]')){setMenuOpen(false,true);return;}
+ }
+ const target=event.target.closest('[data-action]');if(!target)return;event.preventDefault();const d=target.dataset;try{switch(d.action){
  case'go':closeDialog();go(d.route);break;
- case'toggle-menu':$('#sidebar').classList.toggle('open');break;
+ case'toggle-menu':setMenuOpen(!sidebar.classList.contains('open'),true);break;
+ case'close-menu':setMenuOpen(false,true);break;
  case'close-dialog':closeDialog();break;
  case'backup':await backup();break;
  case'export-content':downloadJSON({format:'studyhub-content',schemaVersion:2,version:packMeta.version,courses},'Study-Hub-Content.json');break;
@@ -236,8 +265,8 @@ function calculate(form){const n=k=>parseNumber(form.get(k)),kind=form.get('kind
  if(!Number.isFinite(steps.length)||String(answer).includes('Infinity')||String(answer).includes('NaN'))throw new Error('الأرقام المدخلة تتجاوز نطاق الحساب.');$('#calc-output').innerHTML=`<div class="calc-output"><h3>${esc(title)}</h3><div class="calc-value" dir="auto">${esc(answer)}</div><ol>${steps.map(s=>`<li dir="auto">${esc(s)}</li>`).join('')}</ol></div>`;
 }
 
-window.addEventListener('hashchange',()=>{render();window.scrollTo({top:0,behavior:'instant'});});
-document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openSearch();}if(route[0]==='flashcards'&&reviewQueue.length&&!$('#dialog').open&&!['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)&&event.code==='Space'){event.preventDefault();reviewRevealed=!reviewRevealed;render();}});
+window.addEventListener('hashchange',()=>{setMenuOpen(false,true);render();window.scrollTo({top:0,behavior:'instant'});});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&sidebar.classList.contains('open')&&!$('#dialog').open){event.preventDefault();setMenuOpen(false,true);return;}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();openSearch();}if(route[0]==='flashcards'&&reviewQueue.length&&!$('#dialog').open&&!['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)&&event.code==='Space'){event.preventDefault();reviewRevealed=!reviewRevealed;render();}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){save();if(quiz)saveQuiz();}else updateClocks();});
 window.addEventListener('online',()=>{$('#connection').textContent=storageOK?'محفوظ محليًا':'تعذر الحفظ';});
 window.addEventListener('offline',()=>{$('#connection').textContent='دون اتصال · محفوظ';});
