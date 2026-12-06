@@ -1,1 +1,41 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Study Hub</title><style>body{background:#10121b;color:#eee;font:17px system-ui;margin:0}header,main{max-width:1050px;margin:auto;padding:24px}button,input,textarea{font:inherit;background:#272b40;color:white;border:1px solid #50536a;border-radius:9px;padding:10px;margin:5px}button{cursor:pointer}section{background:#1a1e2c;padding:20px;border-radius:16px;margin:15px 0}textarea{width:90%;min-height:90px}h1{color:#b9a5ff}</style><header><h1>Study Hub</h1>منصتك الدراسية الشخصية</header><main><nav><button onclick="home()">المواد</button><button onclick="manage()">إدارة المحتوى</button><button onclick="backup()">نسخة احتياطية</button><label>استيراد <input type="file" accept=".json" onchange="restore(this)"></label></nav><div id="view"></div></main><script>let db;try{db=JSON.parse(localStorage.getItem('studyhub-v1'))}catch{}db=db||{subjects:[{name:'إدا 214 — Business Ethics',chapters:[4,6,7,8,9,10].map(n=>({name:'Chapter '+n,notes:'',questions:[],done:false}))}]};const v=document.getElementById('view');function save(){localStorage.setItem('studyhub-v1',JSON.stringify(db))}function el(tag,t,p=v){let e=document.createElement(tag);e.textContent=t;p.append(e);return e}function btn(t,f,p=v){let b=el('button',t,p);b.onclick=f}function clear(){v.replaceChildren()}function home(){clear();el('h2','المواد الدراسية');db.subjects.forEach(s=>{let p=el('section','');el('h3',s.name,p);el('p',s.chapters.filter(c=>c.done).length+' / '+s.chapters.length+' فصول مكتملة',p);btn('فتح المادة',()=>subject(s),p)})}function subject(s){clear();el('h2',s.name);btn('اختبار مختلط',()=>quiz(s.chapters.flatMap(c=>c.questions)));s.chapters.forEach(c=>{let p=el('section','');el('h3',c.name,p);btn('مذاكرة',()=>{clear();el('h2',c.name);let n=el('section',c.notes||'بانتظار المحتوى المدقق');n.style.whiteSpace='pre-wrap';btn('تبديل حالة الإنجاز',()=>{c.done=!c.done;save();subject(s)});btn('اختبار الفصل',()=>quiz(c.questions));btn('رجوع',()=>subject(s))},p)})}function manage(){clear();el('h2','إدارة المحتوى');btn('إضافة مادة',()=>{let n=prompt('اسم المادة');if(n){db.subjects.push({name:n,chapters:[]});save();manage()}});db.subjects.forEach(s=>{let p=el('section','');el('h3',s.name,p);btn('إضافة فصل',()=>{let n=prompt('اسم الفصل');if(n){s.chapters.push({name:n,notes:'',questions:[],done:false});save();manage()}},p);s.chapters.forEach(c=>{el('h4',c.name,p);let t=el('textarea','',p);t.value=c.notes;btn('حفظ الشرح',()=>{c.notes=t.value;save()},p);btn('إضافة سؤال',()=>{let q=prompt('Question');if(!q)return;let options=[];for(let i=0;i<4;i++){let a=prompt('Option '+(i+1));if(!a)return;options.push(a)}let answer=Number(prompt('رقم الإجابة الصحيحة 1–4'))-1;if(!Number.isInteger(answer)||answer<0||answer>3)return;c.questions.push({q,options,answer,explanation:prompt('شرح الإجابة')||''});save();manage()},p);el('small',c.questions.length+' سؤال',p)})})}function quiz(qs){clear();if(!qs.length){el('p','لا توجد أسئلة مدققة بعد');return}let a=qs.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}let answers=[];a.forEach((q,i)=>{let p=el('section','');p.dir='ltr';el('h3',(i+1)+'. '+q.q,p);q.options.forEach((o,j)=>{let l=el('label','',p);l.style.display='block';let r=document.createElement('input');r.type='radio';r.name='q'+i;r.onchange=()=>answers[i]=j;l.append(r,document.createTextNode(o))})});btn('تسليم',()=>{clear();el('h2','النتيجة: '+a.filter((q,i)=>answers[i]===q.answer).length+' / '+a.length);a.forEach(q=>{el('h3',q.q);el('p',q.options[q.answer]);el('p',q.explanation)})})}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='study-hub.json';a.click();URL.revokeObjectURL(a.href)}async function restore(input){try{let d=JSON.parse(await input.files[0].text());if(!Array.isArray(d.subjects)||!d.subjects.every(s=>typeof s.name==='string'&&Array.isArray(s.chapters)&&s.chapters.every(c=>typeof c.name==='string'&&typeof c.notes==='string'&&Array.isArray(c.questions)&&c.questions.every(q=>typeof q.q==='string'&&Array.isArray(q.options)&&Number.isInteger(q.answer)&&q.answer>=0&&q.answer<q.options.length))))throw Error();if(confirm('استبدال البيانات الحالية؟')){db=d;save();home()}}catch{alert('ملف غير صالح')}input.value=''}home()</script></html>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12121c">
+  <meta name="description" content="Study Hub — مساحة شخصية للفهم والمراجعة والتدريب وتنظيم المذاكرة.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <title>Study Hub | مساحة المذاكرة</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a href="#home" class="brand" aria-label="Study Hub الرئيسية"><span class="brand-mark">S<span>H</span></span><span>Study Hub<small>مساحتك للمذاكرة</small></span></a>
+      <div class="nav-label">مساحة العمل</div>
+      <nav aria-label="التنقل الرئيسي" id="nav"></nav>
+      <div class="sidebar-bottom"><div class="local-dot"><span></span> تقدمك محفوظ على جهازك</div><button class="text-button" data-action="backup">تنزيل نسخة احتياطية <span aria-hidden="true">↙</span></button><div class="profile" id="profile"></div></div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="icon-button menu-toggle" data-action="toggle-menu" aria-label="فتح قائمة التنقل">☰</button>
+        <button class="search-trigger" data-action="search"><span aria-hidden="true">⌕</span> ابحث عن فكرة، قانون، أو سؤال…<kbd>Ctrl K</kbd></button>
+        <div class="topbar-end"><span id="connection" class="connection">محفوظ محليًا</span><button class="icon-button" data-action="go" data-route="settings" aria-label="الإعدادات">⚙</button><span class="avatar" id="avatar">S</span></div>
+      </header>
+      <main id="main" tabindex="-1" aria-live="off"><div class="loading"><span class="spinner"></span><h1>نجهّز مساحة مذاكرتك</h1><p>تحميل المحتوى المحفوظ…</p></div></main>
+      <footer class="page-footer"><span>Study Hub</span><span>افهم الفكرة. جرّبها. ثبّتها.</span><span id="footer-version"></span></footer>
+    </div>
+  </div>
+  <div id="timer-dock" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <div id="toasts" aria-live="polite" aria-atomic="false"></div>
+  <input id="import-input" type="file" accept="application/json,.json" hidden>
+  <noscript><div class="empty">تحتاج المنصة تفعيل JavaScript لحفظ تقدمك وتشغيل الاختبارات.</div></noscript>
+</body>
+</html>
