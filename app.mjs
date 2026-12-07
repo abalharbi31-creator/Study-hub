@@ -277,6 +277,15 @@ async function boot(){
  if(!values[1]){let legacy;try{legacy=JSON.parse(localStorage.getItem('studyhub-v1'));}catch{}if(legacy){const migrated=migrateV1(legacy,state);state=migrated.state;courses=mergeCourses(courses,migrated.courses);await db.putMany([['state',clone(state)],['courses',clone(courses)]]);}}
  if(!secret)secret=await db.get('access');
  if(secret){try{await loadRemote(secret);}catch(error){if(!courses.length)startError=error.message;else toast('المحتوى المحفوظ جاهز. لم يمكن فحص التحديث الآن.');}}
+ if(state.schedule.length&&!state.settings.dec7PlanAdjusted){
+ const moves={'2026-12-06':{econ211:'2026-12-08',bus214:'2026-12-13'},'2026-12-07':{soc200:'2026-12-09',bus214:'2026-12-14'},'2026-12-08':{bus214:'2026-12-15'},'2026-12-09':{bus214:'2026-12-16'},'2026-12-10':{bus214:'2026-12-17'}};
+ const econ=state.schedule.filter(t=>t.date==='2026-12-06'&&t.courseId==='econ211'&&t.kind!=='exam').sort((a,b)=>String(a.time).localeCompare(String(b.time)));
+ const sixth=econ.find(t=>/(?:^|[^0-9])(?:6|٦)(?:[^0-9]|$)|السادس/.test(t.title))|| (econ.length===2?econ[0]:null);
+ if(sixth||state.schedule.some(t=>t.date==='2026-12-07'&&t.courseId==='econ211')){
+ for(const t of state.schedule){if(t.kind==='exam'||state.taskDone[t.id])continue;const dest=t===sixth?'2026-12-07':moves[t.date]?.[t.courseId];if(dest)t.date=dest;}
+ state.settings.dec7PlanAdjusted=true;await save();
+ }
+ }
  rebuild();selectedDay=today();calendarMonth=selectedDay.slice(0,7);render();if(startError)$('#main').innerHTML=welcomeView(startError);
  if('BroadcastChannel'in window){busChannel=new BroadcastChannel('study-hub');busChannel.onmessage=event=>{if(event.data?.type==='saved'&&document.visibilityState==='visible')$('#connection').textContent='تحديث في تبويب آخر؛ أعد تحميله للمزامنة';};}
  if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
