@@ -407,6 +407,54 @@ function applyApprovedDecPlan2026(s){
  s.settings.approvedDecPlan2026=true;
  return true;
 }
+// Exact approved schedule, independent of previous task IDs or date migrations.
+function applyFinalDecPlanV3(s){
+ if(!courses.length||s.settings.finalDecPlanV3)return false;
+ const date=n=>'2026-12-'+String(n).padStart(2,'0');
+ const spec=[
+ [8,'econ211',6,7],[8,'bus214',4,6],
+ [9,'soc200','الجزء الأول'],[9,'bus214',7,8],
+ [10,'soc200','الجزء الثاني'],[10,'bus214',9,10],
+ [11,'salm105','النصف الأول والتجميعات'],
+ [12,'salm105','النصف الثاني والمراجعة والاختبارات التجريبية'],
+ [13,'soc200','مراجعة شاملة بعد اختبار سلم'],
+ [14,'econ211',13,14],[14,'bus214','مراجعة مبدئية خفيفة'],
+ [15,'econ211',15,16,17],[16,'econ211',18,19,21],[16,'econ211','مراجعة شاملة'],
+ [17,'econ421',1,2,4,6],[18,'econ421',7,8],[18,'econ421','القوانين والمراجعة الشاملة'],
+ [19,'bus214','مراجعة شاملة بعد الاختبارين'],[20,'bus214','مراجعة نهائية قبل الاختبار']
+ ];
+ const known=new Set(decStudyPlan2026.map(row=>row[0]));
+ const eligible=t=>t.kind!=='exam'&&(known.has(t.id)||t.id==='approved-dec14-bus214-review'||String(t.id).startsWith('approved-v3-'));
+ const pool=s.schedule.filter(eligible), retained=s.schedule.filter(t=>!eligible(t)||s.taskDone[t.id]);
+ const used=new Set(), cursor=new Map();
+ const clock=v=>{const [h,m]=String(v).split(':').map(Number);return h*60+m;};
+ const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ for(const [day,courseId,...items] of spec){
+  for(const item of items){
+   const chapter=typeof item==='number'?courses.find(c=>c.id===courseId)?.chapters.find(ch=>Number(ch.number)===item):null;
+   const title=typeof item==='number'?'الفصل '+item+(chapter?' — '+chapter.title:''):item;
+   const id='approved-v3-'+day+'-'+courseId+'-'+(typeof item==='number'?item:'review');
+   const old=pool.find(t=>!used.has(t.id)&&t.courseId===courseId&&(t.id===id||(chapter&&t.chapterId===chapter.id)));
+   if(old)used.add(old.id);
+   if(old&&s.taskDone[old.id])continue;
+   const duration=typeof item==='number'?(courseId==='bus214'?45:60):day===14?30:day===20?30:90;
+   const d=date(day);
+   const exams=s.exams.filter(e=>e.date===d).map(e=>clock(e.time)).filter(Number.isFinite);
+   let start=cursor.get(day)??(day===20?Math.max(360,(exams.length?Math.min(...exams):540)-60):Math.max(960,...exams.map(x=>x+120)));
+   const blocked=retained.filter(t=>t.date===d&&!s.taskDone[t.id]).map(t=>[clock(t.time),clock(t.time)+(t.kind==='exam'?120:Number(t.minutes)||30)]);
+   for(const x of exams)blocked.push([x,x+120]);
+   while(blocked.some(([a,b])=>start<b&&a<start+duration)&&start+duration<1440)start+=5;
+   if(start+duration>1440)start=720;
+   const task={...(old||{}),id:old?.id||id,courseId,kind:'study',title,date:d,time:fmt(start),minutes:duration,description:typeof item==='number'?'مذاكرة الفصل والتدريب على الأسئلة.':'حسب الجدول المعتمد.'};
+   if(chapter)task.chapterId=chapter.id;else delete task.chapterId;
+   delete task.optional;
+   retained.push(task);cursor.set(day,start+duration+10);
+  }
+ }
+ s.schedule=retained;
+ s.settings.finalDecPlanV3=true;
+ return true;
+}
 async function boot(){
  let secret=new URLSearchParams(location.hash.slice(1)).get('access'),startError='';
  if(secret)history.replaceState(null,'',location.pathname+location.search+'#home');
@@ -414,7 +462,7 @@ async function boot(){
  if(!values[1]){let legacy;try{legacy=JSON.parse(localStorage.getItem('studyhub-v1'));}catch{}if(legacy){const migrated=migrateV1(legacy,state);state=migrated.state;courses=mergeCourses(courses,migrated.courses);await db.putMany([['state',clone(state)],['courses',clone(courses)]]);}}
  if(!secret)secret=await db.get('access');
  if(secret){try{await loadRemote(secret);}catch(error){if(!courses.length)startError=error.message;else toast('المحتوى المحفوظ جاهز. لم يمكن فحص التحديث الآن.');}}
- if(applyApprovedDecPlan2026(state))await save();
+ if(applyFinalDecPlanV3(state))await save();
  rebuild();selectedDay=today();calendarMonth=selectedDay.slice(0,7);render();if(startError)$('#main').innerHTML=welcomeView(startError);
  if('BroadcastChannel'in window){busChannel=new BroadcastChannel('study-hub');busChannel.onmessage=event=>{if(event.data?.type==='saved'&&document.visibilityState==='visible')$('#connection').textContent='تحديث في تبويب آخر؛ أعد تحميله للمزامنة';};}
  if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
