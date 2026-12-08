@@ -455,6 +455,46 @@ function applyFinalDecPlanV3(s){
  s.settings.finalDecPlanV3=true;
  return true;
 }
+// Apply the later ADA-only adjustment to both existing and new study calendars.
+function applyAdaDateAdjustment2026(s){
+ if(!s.settings.finalDecPlanV3||s.settings.adaDateAdjustment2026)return false;
+ const spec=[[4,'dec-06-03',8,9],[6,'dec-07-07',8,9],[7,'dec-08-11',9,10],[8,'dec-09-15',9,10],[9,'dec-10-19',10,11],[10,'dec-13-30',10,11]];
+ const date=d=>'2026-12-'+String(d).padStart(2,'0');
+ const clock=v=>{const [h,m]=String(v).split(':').map(Number);return h*60+m;};
+ const show=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const groups=new Map(),targets=new Set();
+ for(const [chapter,original,prior,day] of spec){
+  const id='approved-v3-'+prior+'-bus214-'+chapter;
+  const t=s.schedule.find(t=>t.courseId==='bus214'&&t.kind==='study'&&(t.id===id||(t.id===original&&t.chapterId==='bus214-ch'+chapter)));
+  if(!t||s.taskDone[t.id])continue;
+  if(!groups.has(day))groups.set(day,[]);
+  groups.get(day).push(t);targets.add(t);
+ }
+ const edits=[];
+ for(const [day,tasks] of groups){
+  const d=date(day);
+  const block=s.schedule.filter(t=>t.date===d&&!targets.has(t)&&!s.taskDone[t.id]).map(t=>[clock(t.time),t.kind==='exam'?120:Number(t.minutes)||30]);
+  for(const e of s.exams.filter(e=>e.date===d))block.push([clock(e.time),120]);
+  const busy=block.filter(([start])=>Number.isFinite(start)).map(([start,len])=>[start,start+len]);
+  const after=Math.max(960,...busy.map(([,end])=>end+10));
+  const fit=from=>{
+   const slots=[];let start=from;
+   for(const t of tasks){
+    const len=Number(t.minutes)||45;
+    while(start+len<=1410&&busy.some(([a,b])=>start<b+10&&a-10<start+len))start+=5;
+    if(start+len>1410)return null;
+    slots.push({t,date:d,time:show(start)});start+=len+10;
+   }
+   return slots;
+  };
+  const slots=fit(after)||fit(540);
+  if(!slots)return false;
+  edits.push(...slots);
+ }
+ for(const {t,date,time} of edits){t.date=date;t.time=time;}
+ s.settings.adaDateAdjustment2026=true;
+ return true;
+}
 async function boot(){
  let secret=new URLSearchParams(location.hash.slice(1)).get('access'),startError='';
  if(secret)history.replaceState(null,'',location.pathname+location.search+'#home');
@@ -462,7 +502,8 @@ async function boot(){
  if(!values[1]){let legacy;try{legacy=JSON.parse(localStorage.getItem('studyhub-v1'));}catch{}if(legacy){const migrated=migrateV1(legacy,state);state=migrated.state;courses=mergeCourses(courses,migrated.courses);await db.putMany([['state',clone(state)],['courses',clone(courses)]]);}}
  if(!secret)secret=await db.get('access');
  if(secret){try{await loadRemote(secret);}catch(error){if(!courses.length)startError=error.message;else toast('المحتوى المحفوظ جاهز. لم يمكن فحص التحديث الآن.');}}
- if(applyFinalDecPlanV3(state))await save();
+ const planUpdated=applyFinalDecPlanV3(state);
+ if(applyAdaDateAdjustment2026(state)||planUpdated)await save();
  rebuild();selectedDay=today();calendarMonth=selectedDay.slice(0,7);render();if(startError)$('#main').innerHTML=welcomeView(startError);
  if('BroadcastChannel'in window){busChannel=new BroadcastChannel('study-hub');busChannel.onmessage=event=>{if(event.data?.type==='saved'&&document.visibilityState==='visible')$('#connection').textContent='تحديث في تبويب آخر؛ أعد تحميله للمزامنة';};}
  if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
