@@ -355,6 +355,58 @@ function applyDecStudyPlan2026(s){
  s.settings.dec8StudyPlan2026=true;
  return true;
 }
+// Approved Dec 8 final revision: keep task IDs, exam dates, and all completion data.
+function applyApprovedDecPlan2026(s){
+ if(!s.schedule.length||!courses.length||s.settings.approvedDecPlan2026)return false;
+ const date=n=>'2026-12-'+String(n).padStart(2,'0');
+ const original=new Map(decStudyPlan2026.map(row=>[row[0],row[1]]));
+ const plan={econ211:{6:8,7:8,13:14,14:14,15:15,16:15,17:15,18:16,19:16,21:16},bus214:{4:8,6:8,7:9,8:9,9:10,10:10},econ421:{1:17,2:17,4:17,6:17,7:18,8:18}};
+ const chapters=new Map(courses.flatMap(c=>c.chapters.map(ch=>[ch.id,Number(ch.number)])));
+ const clock=v=>{const [h,m]=String(v).split(':').map(Number);return h*60+m;};
+ const display=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const changes=[];
+ for(const t of s.schedule){
+  const old=original.get(t.id);
+  if(!old||t.kind==='exam'||s.taskDone[t.id])continue;
+  const n=chapters.get(t.chapterId);
+  let day=plan[t.courseId]?.[n];
+  // Review and practice sessions without a linked chapter follow their subject.
+  if(t.courseId==='bus214'&&old>=13)day=old>=19?19:14;
+  if(!day){
+   if(t.courseId==='econ211')day=old<=8?8:old<=14?14:old<=16?15:16;
+   if(t.courseId==='econ421')day=old<=15?17:18;
+   if(t.courseId==='bus214')day=old<=7?8:old<=9?9:10;
+   if(t.courseId==='soc200')day=old<=7?9:old<=10?10:13;
+   if(t.courseId==='salm105')day=old<=11?11:12;
+  }
+  if(day)changes.push({t,day,order:(n||99),duration:Math.max(15,Math.min(Number(t.minutes)||45,75))});
+ }
+ if(!changes.length)return false;
+ // Keep the explicit preliminary ADA review, without duplicating it.
+ if(!s.schedule.some(t=>t.id==='approved-dec14-bus214-review'||(t.courseId==='bus214'&&t.kind!=='exam'&&((!original.has(t.id)&&t.date===date(14))||changes.some(x=>x.t===t&&x.day===14))))){
+  const t={id:'approved-dec14-bus214-review',courseId:'bus214',kind:'study',title:'مراجعة مبدئية شاملة — إدا 214',description:'مراجعة خفيفة للفصول 4 و6 و7 و8 و9 و10.',date:date(14),time:'21:00',minutes:30};
+  s.schedule.push(t);changes.push({t,day:14,order:99,duration:30});
+ }
+ const targets=new Set(changes.map(x=>x.t)), reserved=new Map();
+ const reserve=(d,start,len)=>{if(!Number.isFinite(start))return;if(!reserved.has(d))reserved.set(d,[]);reserved.get(d).push([start,start+len]);};
+ for(const t of s.schedule)if(!targets.has(t)&&!s.taskDone[t.id])reserve(t.date,clock(t.time),t.kind==='exam'?120:Number(t.minutes)||30);
+ for(const e of s.exams)reserve(e.date,clock(e.time),120);
+ const priority={soc200:0,salm105:0,econ211:0,econ421:0,bus214:1};
+ changes.sort((a,b)=>a.day-b.day||(priority[a.t.courseId]??2)-(priority[b.t.courseId]??2)||a.order-b.order||a.t.id.localeCompare(b.t.id));
+ const cursor=new Map();
+ for(const {t,day,duration} of changes){
+  const d=date(day);
+  let start=cursor.get(d)||960;
+  const free=x=>!(reserved.get(d)||[]).some(([a,b])=>x<b&&a<x+duration);
+  while(start+duration<=1435&&!free(start))start+=5;
+  if(start+duration>1435){start=540;while(start+duration<=1435&&!free(start))start+=5;}
+  // Never change the approved day, even if a custom session fills the calendar.
+  t.date=d;t.minutes=duration;
+  if(start+duration<=1435){t.time=display(start);reserve(d,start,duration);cursor.set(d,start+duration+10);}
+ }
+ s.settings.approvedDecPlan2026=true;
+ return true;
+}
 async function boot(){
  let secret=new URLSearchParams(location.hash.slice(1)).get('access'),startError='';
  if(secret)history.replaceState(null,'',location.pathname+location.search+'#home');
@@ -362,7 +414,7 @@ async function boot(){
  if(!values[1]){let legacy;try{legacy=JSON.parse(localStorage.getItem('studyhub-v1'));}catch{}if(legacy){const migrated=migrateV1(legacy,state);state=migrated.state;courses=mergeCourses(courses,migrated.courses);await db.putMany([['state',clone(state)],['courses',clone(courses)]]);}}
  if(!secret)secret=await db.get('access');
  if(secret){try{await loadRemote(secret);}catch(error){if(!courses.length)startError=error.message;else toast('المحتوى المحفوظ جاهز. لم يمكن فحص التحديث الآن.');}}
- if(applyDecStudyPlan2026(state))await save();
+ if(applyApprovedDecPlan2026(state))await save();
  rebuild();selectedDay=today();calendarMonth=selectedDay.slice(0,7);render();if(startError)$('#main').innerHTML=welcomeView(startError);
  if('BroadcastChannel'in window){busChannel=new BroadcastChannel('study-hub');busChannel.onmessage=event=>{if(event.data?.type==='saved'&&document.visibilityState==='visible')$('#connection').textContent='تحديث في تبويب آخر؛ أعد تحميله للمزامنة';};}
  if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
