@@ -73,7 +73,7 @@ mobileMenu.addEventListener('change',()=>setMenuOpen(false));
 function go(target){setMenuOpen(false,true);if(location.hash==='#'+target)render();else location.hash=target;}
 function availableCount(){return visibleCourses().reduce((sum,c)=>sum+visibleChapters(c).reduce((n,ch)=>n+ch.questions.length,0),0);}
 function chapterProgress(c){const chapters=visibleChapters(c);return {done:chapters.filter(ch=>state.completedChapters[ch.id]).length,total:chapters.length};}
-function taskRows(tasks,compact=false){return tasks.map(t=>{const done=!!state.taskDone[t.id],c=courseOf(t.courseId);return `<div class="task ${done?'done':''}"><input class="task-check" type="checkbox" data-task="${attr(t.id)}" ${done?'checked':''} aria-label="إنجاز ${attr(t.title)}"><div class="task-content"><div class="task-title">${esc(t.title)}</div><div class="task-meta"><span style="color:${accent(t.courseId)}">${esc(c?.code||t.courseLabel||'مراجعة')}</span><span>${mins(t.minutes||0)}</span>${t.kind==='exam'?badge('اختبار','amber'):t.optional?badge('اختيارية','amber'):''}</div>${!compact&&t.description?`<p class="task-desc">${esc(t.description)}</p>`:''}${!compact?`<div class="row wrap">${t.chapterId&&chapterOf(t.chapterId)?`<button class="text-button" data-action="go" data-route="chapter/${attr(t.chapterId)}/learn">افتح المحتوى ←</button>`:t.courseId==='soc200'?`<span class="small muted">ملفات جمع ٢٠٠ لم تُضف بعد</span>`:''}<button class="text-button" data-action="edit-task" data-id="${attr(t.id)}">تعديل</button></div>`:''}</div><span class="task-time">${shortTime(t.time||'16:00')}</span></div>`;}).join('');}
+function taskRows(tasks,compact=false){return tasks.map(t=>{const done=!!state.taskDone[t.id],c=courseOf(t.courseId);return `<div class="task ${done?'done':''}"><input class="task-check" type="checkbox" data-task="${attr(t.id)}" ${done?'checked':''} aria-label="إنجاز ${attr(t.title)}"><div class="task-content"><div class="task-title">${esc(t.title)}</div><div class="task-meta"><span style="color:${accent(t.courseId)}">${esc(c?.code||t.courseLabel||'مراجعة')}</span><span>${mins(t.minutes||0)}</span>${t.kind==='exam'?badge('اختبار','amber'):t.optional?badge('اختيارية','amber'):''}</div>${!compact&&t.description?`<p class="task-desc">${esc(t.description)}</p>`:''}${!compact?`<div class="row wrap">${t.chapterId&&chapterOf(t.chapterId)?`<button class="text-button" data-action="go" data-route="chapter/${attr(t.chapterId)}/learn">افتح المحتوى ←</button>`:c&&t.kind!=='exam'?`<button class="text-button" data-action="go" data-route="course/${attr(c.id)}">افتح المادة ←</button>`:''}<button class="text-button" data-action="edit-task" data-id="${attr(t.id)}">تعديل</button></div>`:''}</div><span class="task-time">${shortTime(t.time||'16:00')}</span></div>`;}).join('');}
 function courseCard(c){const p=chapterProgress(c),q=visibleChapters(c).reduce((n,ch)=>n+ch.questions.length,0),ex=state.exams.find(e=>e.courseId===c.id)||c.exam;return `<article class="card course-card" style="--accent:${accent(c.id)}"><div class="row between"><div class="course-icon">${icon(c.id==='econ421'?'chart':c.id==='salm105'?'star':'book')}</div>${badge(c.language==='en'?'English + شرح عربي':'محتوى عربي','outline')}</div><h3>${esc(c.title)}</h3><div class="course-code">${esc(c.code)}</div><p class="description">${fmt(p.total)} فصل / وحدة · ${fmt(q)} سؤال تدريبي</p>${c.chapters.some(ch=>ch.sourceStatus==='partial')?'<p class="small amber" style="margin-bottom:12px">توجد صفحات تحتاج استكمالًا؛ راجع تنبيه المصدر داخل المادة.</p>':''}<div class="progress-label"><span>الفصول المنجزة</span><span>${fmt(p.done)} / ${fmt(p.total)}</span></div>${progress(p.total?p.done/p.total*100:0)}<div class="course-footer"><span class="small muted">${ex?.date?longDate(ex.date,false):'موعد الاختبار قابل للإضافة'}</span>${btn('افتح المادة ←','go',`data-route="course/${attr(c.id)}"`,'small secondary')}</div></article>`;}
 function homeView(){const td=today(),tasks=state.schedule.filter(t=>t.date===td).sort((a,b)=>a.time.localeCompare(b.time)),done=tasks.filter(t=>state.taskDone[t.id]).length,chapters=visibleCourses().flatMap(visibleChapters),allDone=chapters.filter(ch=>state.completedChapters[ch.id]).length,study=state.focusSessions.filter(s=>s.date===td).reduce((n,s)=>n+s.minutes,0),nearest=state.exams.filter(e=>e.date>=td).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0],last=state.lastChapter&&chapterOf(state.lastChapter);const hasTasks=tasks.length>0;
  return `${pageHeader('أهلًا '+(state.settings.name||'بك')+'، جاهز لخطوة جديدة؟','كل موادك، وخطتك، وتقدمك… في مكان واحد.')}<section class="hero"><div>${badge('مساحة للفهم، ثم التدريب')}<h2>${hasTasks?`خطة اليوم واضحة. ابدأ بمهمة واحدة.`:'وقت مناسب لترتيب خطوتك القادمة.'}</h2><p>${hasTasks?`عندك ${fmt(tasks.filter(t=>t.kind!=='exam').length)} جلسات اليوم. افتح الشرح، اختبر فهمك، ثم راجع أخطاءك.`:'اختر مادة لتتابع مذاكرتك، أو أضف مهمة جديدة إلى جدولك.'}</p><div class="row wrap">${btn(last?'أكمل من حيث توقفت':'ابدأ مذاكرة اليوم','start-today')}${btn('عرض الجدول','go','data-route="calendar"','ghost')}</div></div><div class="hero-art" aria-hidden="true"><svg viewBox="0 0 130 130"><path d="M17 32h39c8 0 13 5 13 12v65c-7-9-17-13-30-13H17z" fill="#9e83ca"/><path d="M113 32H80c-7 0-11 5-11 12v65c7-9 17-13 30-13h14z" fill="#d2beef"/><path d="M30 50h22M30 63h22M30 76h15M82 50h18M82 63h18M82 76h12" stroke="#53436e" stroke-width="4" stroke-linecap="round"/></svg></div></section><div class="grid four"><div class="stat"><div class="stat-icon">${icon('book')}</div><div><div class="number">${fmt(visibleCourses().length)}</div><div class="label">مواد جاهزة للمذاكرة</div></div></div><div class="stat"><div class="stat-icon">${icon('quiz')}</div><div><div class="number">${fmt(availableCount())}</div><div class="label">أسئلة بشرح الإجابة</div></div></div><div class="stat"><div class="stat-icon">${icon('check')}</div><div><div class="number">${fmt(allDone)}<small> / ${fmt(chapters.length)}</small></div><div class="label">فصل أنجزته</div></div></div><div class="stat"><div class="stat-icon">${icon('timer')}</div><div><div class="number">${fmt(study)}</div><div class="label">دقائق تركيز اليوم</div></div></div></div><div class="dashboard-columns"><section><div class="section-heading"><h2>موادك الدراسية</h2><a href="#courses" class="small">كل المواد ←</a></div><div class="grid two">${visibleCourses().map(courseCard).join('')}</div><div class="empty-course">${icon('folder')}<div><h3>النظرية الاجتماعية · جمع ٢٠٠</h3><p>مكانها في الجدول محفوظ. أضف ملفاتها ومحتواها عند توفرها.</p></div></div></section><aside class="dashboard-side"><section class="card day-card"><div class="row between"><h2>مذاكرة اليوم</h2>${badge(`${fmt(done)} / ${fmt(tasks.length)}`)}</div><p class="small muted">${longDate(td)}</p><div class="mini-days">${Array.from({length:7},(_,i)=>{const d=new Date(td+'T12:00:00+03:00');d.setUTCDate(d.getUTCDate()+i-1);const k=dateKey(d,state.settings.timeZone);return `<button class="mini-day ${k===td?'selected':''}" data-action="calendar-day" data-date="${k}"><span>${new Intl.DateTimeFormat('ar-SA',{weekday:'short',timeZone:state.settings.timeZone}).format(d)}</span><b>${fmt(Number(k.slice(-2)))}</b></button>`;}).join('')}</div>${hasTasks?taskRows(tasks,true):'<p class="muted small">لا توجد مهام محددة لهذا اليوم.</p>'}<div class="day-footer">${progress(tasks.length?done/tasks.length*100:0)}<div class="row between" style="margin-top:15px"><span class="small muted">${state.ackDays[td]?'بدأت مذاكرتك اليوم ✓':'التذكير يبدأ من ٤ مساءً'}</span>${btn(state.ackDays[td]?'تم التأكيد':'بدأت المذاكرة','ack-today','',state.ackDays[td]?'small ghost':'small secondary')}</div></div></section>${nearest?`<section class="card exam-card"><p class="small muted" style="margin-bottom:14px">أقرب اختبار</p><div class="row"><div class="exam-date"><strong>${fmt(Number(nearest.date.slice(-2)))}</strong><span>${new Intl.DateTimeFormat('ar-SA-u-ca-gregory',{month:'short'}).format(new Date(nearest.date))}</span></div><div class="exam-detail"><h3>${esc(nearest.title||courseOf(nearest.courseId)?.title||'اختبار')}</h3><p>${longDate(nearest.date)} · ${shortTime(nearest.time)}</p></div></div></section>`:''}<section class="card exam-card"><div class="row">${icon('cards')}<h3>مراجعة قصيرة، أثر يبقى</h3></div><p class="small muted" style="margin:12px 0">${fmt(dueCards().length)} بطاقة تنتظر مراجعتك. قيّم تذكّرك لتعود البطاقة في وقت مناسب.</p>${btn('راجع البطاقات','go','data-route="flashcards"','small ghost')}</section></aside></div>`;
@@ -495,6 +495,45 @@ function applyAdaDateAdjustment2026(s){
  s.settings.adaDateAdjustment2026=true;
  return true;
 }
+
+/* Final calendar confirmed 11 December 2026. Only managed study sessions are replaced. */
+function applyDec11Plan2026(s){
+ if(!courses.length||s.settings.approvedDec11Plan2026)return false;
+ const plan=[
+ [11,'salm105','الفصول 1–6',150],[11,'soc200','دوركايم وفيبر وماركس (الموضوعات 1–3)',120],
+ [12,'salm105','الفصول 7–12',150],[12,'salm105','التجميعات والمراجعة الشاملة',75],
+ [13,'soc200','التفاعلية الرمزية والتبادل الاجتماعي والتمثيل المسرحي والوصم (الموضوعات 4–7)',150],[13,'soc200','مراجعة شاملة',60],
+ [14,'bus214','الفصلان 4 و6',90],[14,'econ421','الفصول 1 و2 و4 و6',180],
+ [15,'bus214','الفصلان 7 و8',90],[15,'econ421','الفصلان 7 و8',150],
+ [16,'bus214','الفصلان 9 و10',90],[16,'econ211','الفصول 6 و7 و13 و14 و15 (راجع أي فصل منجز)',180],
+ [17,'econ211','الفصول 16 و17 و18 و19 و21',210],
+ [18,'econ211','مراجعة شاملة واختبار تجريبي',100],[18,'econ421','مراجعة شاملة واختبار تجريبي',100],
+ [19,'bus214','مراجعة بعد الاختبارين',90],
+ [20,'bus214','مراجعة نهائية قبل الاختبار فقط',45]
+ ];
+ const known=new Set(decStudyPlan2026.map(row=>row[0]));
+ const managed=t=>t.kind!=='exam'&&(known.has(t.id)||t.id==='approved-dec14-bus214-review'||String(t.id).startsWith('approved-v3-')||String(t.id).startsWith('approved-dec11-'));
+ const retained=s.schedule.filter(t=>!managed(t)||s.taskDone[t.id]);
+ const clock=v=>{const [h,m]=String(v).split(':').map(Number);return h*60+m;};
+ const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ const cursor=new Map();
+ for(let i=0;i<plan.length;i++){
+  const [day,courseId,title,minutes]=plan[i],date='2026-12-'+day,id='approved-dec11-'+day+'-'+i;
+  if(retained.some(t=>t.id===id))continue;
+  const exams=s.exams.filter(e=>e.date===date).map(e=>clock(e.time)).filter(Number.isFinite);
+  let start=cursor.get(day)??(day===20?Math.max(360,(exams.length?Math.min(...exams):630)-75):Math.max(day===11?1050:day===14||day===16?840:960,...exams.map(x=>x+120)));
+  const busy=retained.filter(t=>t.date===date&&!s.taskDone[t.id]).map(t=>[clock(t.time),clock(t.time)+(t.kind==='exam'?120:Number(t.minutes)||30)]);
+  for(const x of exams)busy.push([x,x+120]);
+  while(busy.some(([a,b])=>start<b&&a<start+minutes)&&start+minutes<1440)start+=5;
+  if(day===20&&exams.length&&start+minutes>Math.min(...exams))continue;
+  if(start+minutes>1440){start=720;while(busy.some(([a,b])=>start<b&&a<start+minutes)&&start+minutes<1440)start+=5;}
+  retained.push({id,date,courseId,kind:'study',title,time:fmt(start),minutes,description:'حسب الجدول المعتمد؛ الأولوية للمادة الأقرب للاختبار، وراجع المنجز بدلاً من إعادته.'});
+  cursor.set(day,start+minutes+15);
+ }
+ s.schedule=retained;s.settings.approvedDec11Plan2026=true;
+ return true;
+}
+
 async function boot(){
  let secret=new URLSearchParams(location.hash.slice(1)).get('access'),startError='';
  if(secret)history.replaceState(null,'',location.pathname+location.search+'#home');
@@ -504,6 +543,7 @@ async function boot(){
  if(secret){try{await loadRemote(secret);}catch(error){if(!courses.length)startError=error.message;else toast('المحتوى المحفوظ جاهز. لم يمكن فحص التحديث الآن.');}}
  const planUpdated=applyFinalDecPlanV3(state);
  const adaUpdated=applyAdaDateAdjustment2026(state);
+ const dec11Updated=applyDec11Plan2026(state);
  let mistakesReset=false;
  if(courses.length&&!state.settings.practiceMistakesClearedDec8){
   for(const stats of Object.values(state.questionStats)){
@@ -514,7 +554,7 @@ async function boot(){
   state.settings.practiceMistakesClearedDec8=true;
   mistakesReset=true;
  }
- if(adaUpdated||planUpdated||mistakesReset)await save();
+ if(dec11Updated||adaUpdated||planUpdated||mistakesReset)await save();
  rebuild();selectedDay=today();calendarMonth=selectedDay.slice(0,7);render();if(startError)$('#main').innerHTML=welcomeView(startError);
  if('BroadcastChannel'in window){busChannel=new BroadcastChannel('study-hub');busChannel.onmessage=event=>{if(event.data?.type==='saved'&&document.visibilityState==='visible')$('#connection').textContent='تحديث في تبويب آخر؛ أعد تحميله للمزامنة';};}
  if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
