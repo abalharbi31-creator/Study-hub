@@ -534,6 +534,39 @@ function applyDec11Plan2026(s){
  return true;
 }
 
+/* 12 December: SALM only today, SOC only tomorrow; preserve completed history and exam times. */
+function applyDec12Focus2026(s){
+ if(!s.settings.approvedDec11Plan2026||s.settings.dec12Focus2026)return false;
+ const byId=new Map(s.schedule.map(t=>[t.id,t]));
+ const groups=[
+  ['2026-12-12',['approved-dec11-11-0','approved-dec11-12-2','approved-dec11-12-3']],
+  ['2026-12-13',['approved-dec11-11-1','approved-dec11-13-4','approved-dec11-13-5']]
+ ];
+ const clock=v=>{const [h,m]=String(v).split(':').map(Number);return h*60+m;};
+ const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+ for(const [date,ids] of groups){
+  const tasks=ids.map(id=>byId.get(id)).filter(t=>t&&!s.taskDone[t.id]);
+  const moving=new Set(tasks);
+  const busy=s.schedule.filter(t=>t.date===date&&!moving.has(t)&&!s.taskDone[t.id]).map(t=>[clock(t.time),clock(t.time)+(t.kind==='exam'?120:Number(t.minutes)||30)]);
+  for(const e of s.exams.filter(e=>e.date===date))busy.push([clock(e.time),clock(e.time)+120]);
+  const fit=from=>{
+   let start=from;const slots=[];
+   for(const t of tasks){
+    const len=Number(t.minutes)||30;
+    while(start+len<=1440&&busy.some(([a,b])=>start<b&&a<start+len))start+=5;
+    if(start+len>1440)return null;
+    slots.push([t,start]);start+=len+15;
+   }
+   return slots;
+  };
+  const slots=fit(960)||fit(540);
+  if(!slots)return false;
+  for(const [t,start] of slots){t.date=date;t.time=fmt(start);}
+ }
+ s.settings.dec12Focus2026=true;
+ return true;
+}
+
 async function boot(){
  let secret=new URLSearchParams(location.hash.slice(1)).get('access'),startError='';
  if(secret)history.replaceState(null,'',location.pathname+location.search+'#home');
@@ -544,6 +577,7 @@ async function boot(){
  const planUpdated=applyFinalDecPlanV3(state);
  const adaUpdated=applyAdaDateAdjustment2026(state);
  const dec11Updated=applyDec11Plan2026(state);
+ const dec12Updated=applyDec12Focus2026(state);
  let mistakesReset=false;
  if(courses.length&&!state.settings.practiceMistakesClearedDec8){
   for(const stats of Object.values(state.questionStats)){
@@ -554,7 +588,7 @@ async function boot(){
   state.settings.practiceMistakesClearedDec8=true;
   mistakesReset=true;
  }
- if(dec11Updated||adaUpdated||planUpdated||mistakesReset)await save();
+ if(dec12Updated||dec11Updated||adaUpdated||planUpdated||mistakesReset)await save();
  rebuild();selectedDay=today();calendarMonth=selectedDay.slice(0,7);render();if(startError)$('#main').innerHTML=welcomeView(startError);
  if('BroadcastChannel'in window){busChannel=new BroadcastChannel('study-hub');busChannel.onmessage=event=>{if(event.data?.type==='saved'&&document.visibilityState==='visible')$('#connection').textContent='تحديث في تبويب آخر؛ أعد تحميله للمزامنة';};}
  if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
